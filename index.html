@@ -1,0 +1,307 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2865
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 <!doctype html>\
+<html lang="en">\
+<head>\
+  <meta charset="utf-8" />\
+  <meta name="viewport" content="width=device-width,initial-scale=1" />\
+  <title>Simple Weekly Planner</title>\
+  <!-- Tailwind (CDN) -->\
+  <script src="https://cdn.tailwindcss.com"></script>\
+  <!-- React 18 (CDN) -->\
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>\
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>\
+  <!-- Babel (so we can write JSX in a single file) -->\
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>\
+</head>\
+<body class="bg-neutral-50">\
+  <div id="root"></div>\
+\
+  <script type="text/babel">\
+    // ----- same app you saw in the preview -----\
+    const \{ useEffect, useMemo, useRef, useState \} = React;\
+\
+    const DAY_KEYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];\
+\
+    function clamp(n, min, max)\{ return Math.min(Math.max(n,min), max); \}\
+\
+    function isoWeek(date)\{\
+      const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));\
+      const dayNum = d.getUTCDay() || 7;\
+      d.setUTCDate(d.getUTCDate() + (4 - dayNum));\
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));\
+      const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);\
+      return [d.getUTCFullYear(), weekNo];\
+    \}\
+\
+    function weekStartDate(year, week)\{\
+      const simple = new Date(Date.UTC(year, 0, 1 + (week - 1) * 7));\
+      const dayOfWeek = simple.getUTCDay();\
+      const ISOweekStart = new Date(simple);\
+      if (dayOfWeek <= 4 && dayOfWeek !== 0) ISOweekStart.setUTCDate(simple.getUTCDate() - simple.getUTCDay() + 1);\
+      else ISOweekStart.setUTCDate(simple.getUTCDate() + 8 - simple.getUTCDay());\
+      return ISOweekStart;\
+    \}\
+\
+    function formatISODateUTC(d)\{ return d.toISOString().slice(0,10); \}\
+\
+    const STORAGE_KEY = "simple-planner-data-v1";\
+    const STORAGE_TOPICS_KEY = "simple-planner-topics-v1";\
+\
+    function loadData()\{ try\{ return JSON.parse(localStorage.getItem(STORAGE_KEY) || "\{\}"); \} catch \{ return \{\}; \} \}\
+    function saveData(obj)\{ localStorage.setItem(STORAGE_KEY, JSON.stringify(obj)); \}\
+    function loadTopics()\{\
+      try\{\
+        const t = JSON.parse(localStorage.getItem(STORAGE_TOPICS_KEY) || "null");\
+        if (Array.isArray(t) && t.length) return t;\
+        return ["General"];\
+      \} catch \{ return ["General"]; \}\
+    \}\
+    function saveTopics(list)\{ localStorage.setItem(STORAGE_TOPICS_KEY, JSON.stringify(list)); \}\
+\
+    function App()\{\
+      const [topics, setTopics] = useState(loadTopics());\
+      const [selectedTopic, setSelectedTopic] = useState(() => topics[0] || "General");\
+      const now = new Date();\
+      const [currentYear, currentWeek] = isoWeek(now);\
+      const [year, setYear] = useState(currentYear);\
+      const [week, setWeek] = useState(currentWeek);\
+      const [data, setData] = useState(loadData());\
+      const [showImport, setShowImport] = useState(false);\
+\
+      useEffect(() => \{\
+        if (!topics.includes(selectedTopic)) setSelectedTopic(topics[0] || "General");\
+        saveTopics(topics);\
+      \}, [topics]);\
+\
+      const saveTimer = useRef(null);\
+      useEffect(() => \{\
+        clearTimeout(saveTimer.current);\
+        saveTimer.current = setTimeout(() => saveData(data), 300);\
+        return () => clearTimeout(saveTimer.current);\
+      \}, [data]);\
+\
+      const weekLabel = useMemo(() => \{\
+        const monday = weekStartDate(year, week);\
+        const sunday = new Date(monday);\
+        sunday.setUTCDate(monday.getUTCDate() + 6);\
+        return `$\{formatISODateUTC(monday)\} \uc0\u8594  $\{formatISODateUTC(sunday)\}`;\
+      \}, [year, week]);\
+\
+      const currentNotes = useMemo(() => \{\
+        const topicBucket = data[selectedTopic] || \{\};\
+        const yearBucket = topicBucket[year] || \{\};\
+        const weekBucket = yearBucket[week] || \{\};\
+        const filled = \{\};\
+        DAY_KEYS.forEach((d) => (filled[d] = weekBucket[d] || ""));\
+        return filled;\
+      \}, [data, selectedTopic, year, week]);\
+\
+      function updateNote(day, value)\{\
+        setData(prev => \{\
+          const next = \{ ...prev \};\
+          const tb = next[selectedTopic] ? \{ ...next[selectedTopic] \} : \{\};\
+          const yb = tb[year] ? \{ ...tb[year] \} : \{\};\
+          const wb = yb[week] ? \{ ...yb[week] \} : \{\};\
+          wb[day] = value;\
+          yb[week] = wb;\
+          tb[year] = yb;\
+          next[selectedTopic] = tb;\
+          return next;\
+        \});\
+      \}\
+\
+      function clearWeek()\{\
+        setData(prev => \{\
+          const next = \{ ...prev \};\
+          const tb = next[selectedTopic] ? \{ ...next[selectedTopic] \} : \{\};\
+          const yb = tb[year] ? \{ ...tb[year] \} : \{\};\
+          yb[week] = DAY_KEYS.reduce((acc, d) => ((acc[d] = ""), acc), \{\});\
+          tb[year] = yb;\
+          next[selectedTopic] = tb;\
+          return next;\
+        \});\
+      \}\
+\
+      function addTopic()\{\
+        const name = window.prompt("New topic name?");\
+        if (!name) return;\
+        if (topics.includes(name)) return alert("Topic already exists.");\
+        const next = [...topics, name];\
+        setTopics(next);\
+        setSelectedTopic(name);\
+      \}\
+\
+      function renameTopic(oldName)\{\
+        const name = window.prompt("Rename topic to:", oldName);\
+        if (!name || name === oldName) return;\
+        if (topics.includes(name)) return alert("That name is already used.");\
+        setData(prev => \{\
+          if (!prev[oldName]) return prev;\
+          const next = \{ ...prev \};\
+          next[name] = next[oldName];\
+          delete next[oldName];\
+          return next;\
+        \});\
+        setTopics(prev => prev.map(t => (t === oldName ? name : t)));\
+        setSelectedTopic(name);\
+      \}\
+\
+      function removeTopic(name)\{\
+        if (!window.confirm(`Delete topic "$\{name\}"? This removes all its notes.`)) return;\
+        setData(prev => \{\
+          const next = \{ ...prev \};\
+          delete next[name];\
+          return next;\
+        \});\
+        setTopics(prev => prev.filter(t => t !== name));\
+      \}\
+\
+      function prevWeek()\{\
+        let y = year, w = week - 1;\
+        if (w < 1)\{ y -= 1; w = 53; \}\
+        setYear(y); setWeek(w);\
+      \}\
+      function nextWeek()\{\
+        let y = year, w = week + 1;\
+        if (w > 53)\{ y += 1; w = 1; \}\
+        setYear(y); setWeek(w);\
+      \}\
+\
+      function exportJSON()\{\
+        const payload = \{ version: 1, topics, data \};\
+        const blob = new Blob([JSON.stringify(payload, null, 2)], \{ type: "application/json" \});\
+        const url = URL.createObjectURL(blob);\
+        const a = document.createElement("a");\
+        a.href = url;\
+        a.download = `planner_export_$\{Date.now()\}.json`;\
+        a.click();\
+        URL.revokeObjectURL(url);\
+      \}\
+\
+      function onImportFile(e)\{\
+        const file = e.target.files?.[0];\
+        if (!file) return;\
+        const reader = new FileReader();\
+        reader.onload = () => \{\
+          try\{\
+            const payload = JSON.parse(String(reader.result));\
+            if (!payload || typeof payload !== "object") throw new Error("Invalid file");\
+            if (!Array.isArray(payload.topics) || !payload.data) throw new Error("Missing fields");\
+            setTopics(payload.topics.length ? payload.topics : ["General"]);\
+            setData(payload.data || \{\});\
+            alert("Import complete.");\
+            setShowImport(false);\
+          \} catch(err)\{\
+            alert(`Import failed: $\{err?.message || err\}`);\
+          \}\
+        \};\
+        reader.readAsText(file);\
+      \}\
+\
+      return (\
+        <div className="min-h-screen bg-neutral-50 text-neutral-900">\
+          <header className="sticky top-0 z-10 border-b bg-white/80 backdrop-blur">\
+            <div className="mx-auto max-w-6xl px-4 py-3 flex items-center gap-3">\
+              <h1 className="text-2xl font-semibold">Simple Weekly Planner</h1>\
+              <div className="ml-auto flex items-center gap-2">\
+                <button onClick=\{exportJSON\} className="px-3 py-1.5 rounded-xl border shadow-sm hover:shadow">Export</button>\
+                <button onClick=\{() => setShowImport(v => !v)\} className="px-3 py-1.5 rounded-xl border shadow-sm hover:shadow">Import</button>\
+                \{showImport && (\
+                  <label className="px-3 py-1.5 rounded-xl border shadow-sm cursor-pointer">\
+                    Choose file\
+                    <input type="file" accept="application/json" className="hidden" onChange=\{onImportFile\} />\
+                  </label>\
+                )\}\
+              </div>\
+            </div>\
+          </header>\
+\
+          <main className="mx-auto max-w-6xl px-4 py-6 grid grid-cols-12 gap-6">\
+            <aside className="col-span-12 md:col-span-3">\
+              <div className="rounded-2xl border bg-white p-3 shadow-sm">\
+                <div className="flex items-center justify-between mb-2">\
+                  <h2 className="text-lg font-medium">Topics</h2>\
+                  <button onClick=\{addTopic\} className="text-sm px-2 py-1 rounded-lg border hover:bg-neutral-50">+ Add</button>\
+                </div>\
+                <ul className="space-y-1">\
+                  \{topics.map((t) => (\
+                    <li key=\{t\} className=\{`group flex items-center justify-between rounded-xl px-2 py-1 $\{selectedTopic===t?"bg-neutral-100":"hover:bg-neutral-50"\}`\}>\
+                      <button onClick=\{() => setSelectedTopic(t)\} className="text-left flex-1 truncate pr-2">\
+                        \{t\}\
+                      </button>\
+                      <div className="invisible group-hover:visible flex items-center gap-1">\
+                        <button onClick=\{() => renameTopic(t)\} title="Rename" className="text-xs px-2 py-1 rounded border">Rename</button>\
+                        \{topics.length > 1 && (\
+                          <button onClick=\{() => removeTopic(t)\} title="Delete" className="text-xs px-2 py-1 rounded border">Del</button>\
+                        )\}\
+                      </div>\
+                    </li>\
+                  ))\}\
+                </ul>\
+              </div>\
+            </aside>\
+\
+            <section className="col-span-12 md:col-span-9 space-y-4">\
+              <div className="rounded-2xl border bg-white p-3 shadow-sm flex flex-wrap items-center gap-3">\
+                <div className="text-sm text-neutral-500">Topic</div>\
+                <div className="px-2 py-1 rounded-xl bg-neutral-100 font-medium">\{selectedTopic\}</div>\
+                <div className="ml-auto flex items-center gap-2">\
+                  <button onClick=\{prevWeek\} className="px-3 py-1.5 rounded-xl border">\uc0\u8592  Prev</button>\
+                  <div className="flex items-center gap-2 text-sm">\
+                    <label className="opacity-70">Year</label>\
+                    <input type="number" className="w-24 px-2 py-1 rounded-lg border" value=\{year\} onChange=\{(e)=>setYear(Number(e.target.value)||currentYear)\} />\
+                    <label className="opacity-70">Week</label>\
+                    <input type="number" className="w-20 px-2 py-1 rounded-lg border" value=\{week\} min=\{1\} max=\{53\} onChange=\{(e)=>setWeek(clamp(Number(e.target.value)||1,1,53))\} />\
+                  </div>\
+                  <button onClick=\{nextWeek\} className="px-3 py-1.5 rounded-xl border">Next \uc0\u8594 </button>\
+                </div>\
+                <div className="basis-full text-sm text-neutral-500">\{weekLabel\}</div>\
+              </div>\
+\
+              <div className="rounded-2xl border bg-white p-3 shadow-sm">\
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">\
+                  \{DAY_KEYS.map((d) => (\
+                    <div key=\{d\} className="flex flex-col">\
+                      <div className="mb-2 flex items-center justify-between">\
+                        <div className="font-medium">\{d\}</div>\
+                        <button className="text-xs px-2 py-0.5 rounded border" onClick=\{() => updateNote(d, "")\} title=\{`Clear $\{d\}`\}>Clear</button>\
+                      </div>\
+                      <textarea\
+                        value=\{currentNotes[d]\}\
+                        onChange=\{(e) => updateNote(d, e.target.value)\}\
+                        placeholder=\{`Notes for $\{d\}...`\}\
+                        className="min-h-[160px] resize-y rounded-xl border p-2 leading-relaxed focus:outline-none focus:ring-2 focus:ring-neutral-300"\
+                      />\
+                    </div>\
+                  ))\}\
+                </div>\
+              </div>\
+\
+              <div className="flex items-center gap-3">\
+                <button onClick=\{clearWeek\} className="px-3 py-1.5 rounded-xl border shadow-sm hover:shadow">Reset this week</button>\
+                <button onClick=\{()=>\{ const n=new Date(); const [y,w]=isoWeek(n); setYear(y); setWeek(w); \}\} className="px-3 py-1.5 rounded-xl border shadow-sm hover:shadow">Jump to current week</button>\
+                <div className="text-sm text-neutral-500">Autosaves to your browser (local-only).</div>\
+              </div>\
+            </section>\
+          </main>\
+\
+          <footer className="mx-auto max-w-6xl px-4 pb-10 pt-2 text-xs text-neutral-500">\
+            Pro tip: Use Export to back up or move your notes. Import restores them.\
+          </footer>\
+        </div>\
+      );\
+    \}\
+\
+    const root = ReactDOM.createRoot(document.getElementById("root"));\
+    root.render(<App />);\
+  </script>\
+</body>\
+</html>\
+\
+}
